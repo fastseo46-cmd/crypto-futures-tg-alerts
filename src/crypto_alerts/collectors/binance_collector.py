@@ -38,13 +38,19 @@ class BinanceCollector:
         self._ws_connected: bool = False
         self._geo_blocked: bool = False
         self._oi_poll_ok: bool = False
+        self._rest_rate_limited: bool = False
 
     @property
     def status_text(self) -> str:
         if self._geo_blocked:
             return "Blocked (HTTP 451)"
         ws = "WS OK" if self._ws_connected else "WS reconnecting"
-        oi = "OI OK" if self._oi_poll_ok else "OI pending"
+        if self._rest_rate_limited:
+            oi = "OI paused (IP limit)"
+        elif self._oi_poll_ok:
+            oi = "OI OK"
+        else:
+            oi = "OI pending"
         return f"{ws}, {oi}"
 
     async def warmup(
@@ -55,12 +61,14 @@ class BinanceCollector:
         """Warm up 1m Volume + exact Taker Buy/CVD history and 5m OI history."""
         if not symbols:
             return
-        sem = asyncio.Semaphore(5)
+        sem = asyncio.Semaphore(4)
 
         async def _warm_one(sym: str) -> None:
-            if self._geo_blocked:
+            if self._geo_blocked or self._rest_rate_limited:
                 return
             async with sem:
+                if self._geo_blocked or self._rest_rate_limited:
+                    return
                 timeout = aiohttp.ClientTimeout(total=12)
                 try:
                     async with session.get(
@@ -70,6 +78,9 @@ class BinanceCollector:
                     ) as resp:
                         if resp.status == 451:
                             self._geo_blocked = True
+                            return
+                        if resp.status in {418, 429}:
+                            self._rest_rate_limited = True
                             return
                         if resp.status == 200:
                             raw = await resp.json()
@@ -89,39 +100,44 @@ class BinanceCollector:
                 except Exception as exc:
                     logger.debug("Binance kline warmup failed for %s: %s", sym, exc)
 
-                try:
-                    async with session.get(
-                        BINANCE_OI_HIST_URL,
-                        params={"symbol": sym, "period": "5m", "limit": "12"},
-                        timeout=timeout,
-                    ) as resp:
-                        if resp.status == 200:
-                            raw_oi = await resp.json()
-                            state = self.engine.get_state(ExchangeName.BINANCE, sym)
-                            fallback_px = state.last_price
-                            oi_points: list[OIPoint] = []
-                            for row in raw_oi:
-                                contracts = float(row.get("sumOpenInterest") or 0.0)
-                                oi_usd = float(row.get("sumOpenInterestValue") or 0.0)
-                                ts_ms = int(row["timestamp"])
-                                px = (oi_usd / contracts) if contracts > 0 else fallback_px
-                                oi_points.append(
-                                    OIPoint(
-                                        ts_ms=ts_ms,
-                                        oi_contracts=contracts,
-                                        oi_usd=oi_usd,
-                                        price=px,
+                if not self._rest_rate_limited:
+                    try:
+                        async with session.get(
+                            BINANCE_OI_HIST_URL,
+                            params={"symbol": sym, "period": "5m", "limit": "12"},
+                            timeout=timeout,
+                        ) as resp:
+                            if resp.status in {418, 429}:
+                                self._rest_rate_limited = True
+                            elif resp.status == 200:
+                                raw_oi = await resp.json()
+                                state = self.engine.get_state(ExchangeName.BINANCE, sym)
+                                fallback_px = state.last_price
+                                oi_points: list[OIPoint] = []
+                                for row in raw_oi:
+                                    contracts = float(row.get("sumOpenInterest") or 0.0)
+                                    oi_usd = float(row.get("sumOpenInterestValue") or 0.0)
+                                    ts_ms = int(row["timestamp"])
+                                    px = (oi_usd / contracts) if contracts > 0 else fallback_px
+                                    oi_points.append(
+                                        OIPoint(
+                                            ts_ms=ts_ms,
+                                            oi_contracts=contracts,
+                                            oi_usd=oi_usd,
+                                            price=px,
+                                        )
                                     )
-                                )
-                            self.engine.warmup_oi(ExchangeName.BINANCE, sym, oi_points)
-                except Exception as exc:
-                    logger.debug("Binance OI hist warmup failed for %s: %s", sym, exc)
+                                self.engine.warmup_oi(ExchangeName.BINANCE, sym, oi_points)
+                    except Exception as exc:
+                        logger.debug("Binance OI hist warmup failed for %s: %s", sym, exc)
 
                 await asyncio.sleep(0.04)
 
         await asyncio.gather(*(_warm_one(sym) for sym in symbols))
         if self._geo_blocked:
             logger.warning("Binance warmup aborted: HTTP 451 geo-block.")
+        elif self._rest_rate_limited:
+            logger.warning("Binance REST warmup paused due to shared IP limit (WS streams remain active).")
         else:
             logger.info("Binance warmup complete for %d symbols.", len(symbols))
 
@@ -301,12 +317,15 @@ class BinanceCollector:
         while not stop_event.is_set() and not self._geo_blocked:
             cycle_start = time.monotonic()
             rate_limit_wait = 0.0
+            rate_limit_status: int | None = None
 
             async def _poll_one(sym: str) -> None:
-                nonlocal rate_limit_wait
+                nonlocal rate_limit_wait, rate_limit_status
                 if stop_event.is_set() or self._geo_blocked or rate_limit_wait > 0:
                     return
                 async with sem:
+                    if stop_event.is_set() or self._geo_blocked or rate_limit_wait > 0:
+                        return
                     try:
                         async with session.get(
                             BINANCE_OI_URL,
@@ -317,16 +336,15 @@ class BinanceCollector:
                                 self._geo_blocked = True
                                 return
                             if resp.status in {418, 429}:
-                                retry_after = float(resp.headers.get("Retry-After", "60"))
+                                default_wait = 300.0 if resp.status == 418 else 90.0
+                                retry_after = float(resp.headers.get("Retry-After") or default_wait)
                                 rate_limit_wait = max(rate_limit_wait, retry_after)
-                                logger.warning(
-                                    "Binance OI rate limit HTTP %d; backing off %.0fs.",
-                                    resp.status,
-                                    retry_after,
-                                )
+                                rate_limit_status = resp.status
+                                self._rest_rate_limited = True
                                 return
                             if resp.status != 200:
                                 return
+                            self._rest_rate_limited = False
                             data = await resp.json()
                     except asyncio.CancelledError:
                         raise
@@ -362,6 +380,11 @@ class BinanceCollector:
             await asyncio.gather(*(_poll_one(sym) for sym in symbols))
 
             if rate_limit_wait > 0:
+                logger.warning(
+                    "Binance OI REST rate limit HTTP %s; backing off %.0fs (WS streams unaffected).",
+                    rate_limit_status,
+                    rate_limit_wait,
+                )
                 await sleep_or_stop(stop_event, rate_limit_wait)
             else:
                 elapsed = time.monotonic() - cycle_start

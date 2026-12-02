@@ -140,8 +140,10 @@ async def _fetch_bybit_universe(
 async def _fetch_binance_universe(
     session: aiohttp.ClientSession,
     config: AppConfig,
+    peer_symbols: list[str] | None = None,
 ) -> tuple[list[str], str | None]:
     timeout = aiohttp.ClientTimeout(total=15)
+    valid_set: set[str] = set()
     try:
         async with session.get(BINANCE_EXCHANGE_INFO_URL, timeout=timeout) as resp:
             if resp.status == 451:
@@ -152,7 +154,6 @@ async def _fetch_binance_universe(
             resp.raise_for_status()
             info = await resp.json()
 
-        valid_set: set[str] = set()
         for item in info.get("symbols", []):
             if (
                 item.get("status") == "TRADING"
@@ -171,10 +172,13 @@ async def _fetch_binance_universe(
             tickers = await resp.json()
     except Exception as exc:
         logger.warning("Failed to fetch Binance universe: %s", exc)
-        fallback = list(
-            config.only_symbols if config.coins_mode == "only" else config.extra_symbols
-        )
-        return fallback, f"Binance REST недоступен при старте ({exc}); взят резервный список монет."
+        if config.coins_mode == "only":
+            fallback = list(config.only_symbols)
+        elif peer_symbols:
+            fallback = [s for s in peer_symbols if not valid_set or s in valid_set]
+        else:
+            fallback = list(config.extra_symbols)
+        return fallback, f"Binance REST ограничен ({exc}); для WS взят общий список монет ({len(fallback)})."
 
     candidates: list[TickerCandidate] = []
     for row in tickers:
@@ -214,7 +218,11 @@ async def resolve_universe(
         if exchange == ExchangeName.BYBIT:
             syms, warn = await _fetch_bybit_universe(session, config)
         elif exchange == ExchangeName.BINANCE:
-            syms, warn = await _fetch_binance_universe(session, config)
+            syms, warn = await _fetch_binance_universe(
+                session,
+                config,
+                peer_symbols=symbols_by_exchange.get(ExchangeName.BYBIT),
+            )
         else:
             continue
 
