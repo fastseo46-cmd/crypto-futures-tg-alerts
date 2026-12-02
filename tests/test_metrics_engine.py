@@ -229,3 +229,27 @@ def test_digest_and_coin_report() -> None:
     report = engine.format_coin_report("BTC", now_ms=base_min + 5 * MINUTE_MS)
     assert "#BTCUSDT" in report
     assert "Bybit" in report
+
+
+def test_neutral_warmup_does_not_inflate_cvd_multiplier() -> None:
+    engine = MetricsEngine(_thresholds())
+    base_min = 1_700_000_040_000
+    # Simulate Bybit REST warmup where buy_usd = 0.5 * vol_usd (delta = 0) and avg_vol = $200k
+    bars = [
+        MinuteFlowBar(base_min + i * MINUTE_MS, 3.0, 3.0, 200_000.0, 100_000.0)
+        for i in range(10)
+    ]
+    engine.warmup_bars(ExchangeName.BYBIT, "NEARUSDT", bars)
+
+    # A $20k live buy delta against $200k avg volume should NOT falsely trigger a 3.8x spike
+    alerts = engine.apply_trade_tick(
+        TradeTick(
+            exchange=ExchangeName.BYBIT,
+            symbol="NEARUSDT",
+            ts_ms=base_min + 10 * MINUTE_MS + 1000,
+            price=3.0,
+            qty=7_000.0,
+            is_buyer_maker_sell=False,
+        )
+    )
+    assert [a for a in alerts if a.metric == MetricType.CVD] == []
