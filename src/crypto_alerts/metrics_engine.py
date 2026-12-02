@@ -626,8 +626,12 @@ class MetricsEngine:
             return alerts
 
         avg_vol = sum(b.vol_usd for b in non_zero) / len(non_zero)
-        avg_abs_delta = sum(abs(b.delta_usd) for b in non_zero) / len(non_zero)
-        avg_abs_delta = max(avg_abs_delta, 1.0)
+        delta_samples = [abs(b.delta_usd) for b in non_zero if abs(b.delta_usd) > 0]
+        if len(delta_samples) >= 5:
+            avg_abs_delta = max(sum(delta_samples) / len(delta_samples), avg_vol * 0.05, 1.0)
+        else:
+            # Neutral REST warmup bars (e.g. Bybit) lack taker delta; estimate baseline from avg volume
+            avg_abs_delta = max(avg_vol * 0.15, 1.0)
 
         # Evaluate Volume surge / spike
         if bar.vol_usd >= self.thresholds.vol_min_1m_usd and avg_vol > 0:
