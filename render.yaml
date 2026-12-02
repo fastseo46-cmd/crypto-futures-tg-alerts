@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: crypto-futures-tg-alerts
+    runtime: docker
+    region: frankfurt
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: TG_BOT_TOKEN
+        sync: false
+      - key: TG_CHAT_OI
+        sync: false
+      - key: TG_CHAT_LIQUIDATIONS
+        sync: false
+      - key: TG_CHAT_VOLUME
+        sync: false
+      - key: TG_CHAT_CVD
+        sync: false
+      - key: TG_CHAT_SPIKES
+        sync: false
+      - key: TG_DEFAULT_CHAT_ID
+        sync: false
+      - key: EXCHANGES
+        value: bybit,binance
+      - key: COINS_MODE
+        value: alts
+      - key: TOP_COINS_COUNT
+        value: "40"
+      - key: DUPLICATE_SPIKES_TO_METRIC_CHAT
+        value: "true"
+      - key: OI_DIGEST_INTERVAL_MIN
+        value: "15"
+      - key: VOL_DIGEST_INTERVAL_MIN
+        value: "15"
+      - key: CVD_DIGEST_INTERVAL_MIN
+        value: "15"
