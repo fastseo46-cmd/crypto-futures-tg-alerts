@@ -24,10 +24,12 @@ function enterTelegramFullscreen() {
   tg.ready();
   tg.expand();
   try {
-    tg.disableVerticalSwipes?.();
+    if (tg.isVersionAtLeast?.("7.7")) {
+      tg.disableVerticalSwipes?.();
+    }
   } catch (_) {}
   try {
-    if (typeof tg.requestFullscreen === "function" && !tg.isFullscreen) {
+    if (tg.isVersionAtLeast?.("8.0") && typeof tg.requestFullscreen === "function" && !tg.isFullscreen) {
       tg.requestFullscreen();
     }
   } catch (_) {}
@@ -697,7 +699,7 @@ document.getElementById("refresh-btn").addEventListener("click", () => {
 });
 document.getElementById("fullscreen-btn").addEventListener("click", () => {
   haptic();
-  if (tg && typeof tg.requestFullscreen === "function") {
+  if (tg && tg.isVersionAtLeast?.("8.0") && typeof tg.requestFullscreen === "function") {
     try {
       if (tg.isFullscreen && typeof tg.exitFullscreen === "function") {
         tg.exitFullscreen();
