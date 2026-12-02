@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Alt &amp; Meme Pulse — Crypto Futures Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="/webapp/styles.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">⚡</div>
+        <div>
+          <div class="brand-title">ALT &amp; MEME PULSE</div>
+          <div class="brand-sub" id="status-sub">Загрузка потоков...</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="live-pill" id="live-pill">
+          <span class="dot"></span>
+          <span>LIVE</span>
+        </span>
+        <button class="icon-btn" id="refresh-btn" title="Обновить">↻</button>
+      </div>
+    </header>
+
+    <section class="filters-bar">
+      <div class="cat-chips" id="cat-chips">
+        <button class="chip active" data-cat="all">Все <span id="cnt-all">0</span></button>
+        <button class="chip" data-cat="meme">🐸 Мемы <span id="cnt-meme">0</span></button>
+        <button class="chip" data-cat="alt">🪙 Альты <span id="cnt-alt">0</span></button>
+      </div>
+      <div class="search-wrap">
+        <span class="search-icon">⌕</span>
+        <input id="search-input" type="search" placeholder="Поиск: PEPE, WIF, SUI..." autocomplete="off" />
+      </div>
+    </section>
+
+    <nav class="metrics-nav" id="metrics-nav" aria-label="Метрики">
+      <button class="metric-btn active" data-metric="spikes" data-accent="amber">
+        <div class="m-top">
+          <span class="m-icon">⚡</span>
+          <span class="m-badge" id="badge-spikes">0</span>
+        </div>
+        <div class="m-title">Всплески</div>
+        <div class="m-desc">Все аномалии</div>
+      </button>
+
+      <button class="metric-btn" data-metric="oi" data-accent="cyan">
+        <div class="m-top">
+          <span class="m-icon">📊</span>
+          <span class="m-badge" id="badge-oi">0</span>
+        </div>
+        <div class="m-title">Откр. интерес</div>
+        <div class="m-desc">OI Δ% и Z-score</div>
+      </button>
+
+      <button class="metric-btn" data-metric="liquidations" data-accent="rose">
+        <div class="m-top">
+          <span class="m-icon">💥</span>
+          <span class="m-badge" id="badge-liquidations">0</span>
+        </div>
+        <div class="m-title">Ликвидации</div>
+        <div class="m-desc">Каскады L / S</div>
+      </button>
+
+      <button class="metric-btn" data-metric="volume" data-accent="emerald">
+        <div class="m-top">
+          <span class="m-icon">📈</span>
+          <span class="m-badge" id="badge-volume">0</span>
+        </div>
+        <div class="m-title">Объем</div>
+        <div class="m-desc">x-множитель 1м</div>
+      </button>
+
+      <button class="metric-btn" data-metric="cvd" data-accent="violet">
+        <div class="m-top">
+          <span class="m-icon">⚖️</span>
+          <span class="m-badge" id="badge-cvd">0</span>
+        </div>
+        <div class="m-title">CVD Дельта</div>
+        <div class="m-desc">Поток и диверы</div>
+      </button>
+    </nav>
+
+    <main id="metric-view" class="metric-view">
+      <div class="empty-card">Подключение к потоку данных бирж...</div>
+    </main>
+  </div>
+
+  <!-- Coin Detail Bottom-Sheet Modal -->
+  <div id="coin-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="modal-head">
+        <div class="modal-title-wrap">
+          <h2 id="modal-symbol">PEPEUSDT</h2>
+          <span class="cat-tag" id="modal-cat">MEME</span>
+        </div>
+        <button class="icon-btn" id="modal-close" aria-label="Закрыть">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/webapp/app.js"></script>
+</body>
+</html>
