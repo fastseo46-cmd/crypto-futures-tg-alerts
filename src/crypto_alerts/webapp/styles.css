@@ -45,9 +45,21 @@ body {
 .app-shell {
   position: relative;
   z-index: 1;
-  max-width: 780px;
+  width: 100%;
+  max-width: 100%;
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: 12px 12px 32px;
+  padding-top: calc(12px + var(--app-safe-top, calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))));
+  padding-bottom: calc(28px + var(--app-safe-bottom, calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px))));
+  padding-left: calc(14px + var(--app-safe-left, calc(var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px))));
+  padding-right: calc(14px + var(--app-safe-right, calc(var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px))));
+}
+
+@media (min-width: 720px) {
+  .app-shell {
+    padding-left: max(20px, calc(20px + var(--app-safe-left, 0px)));
+    padding-right: max(20px, calc(20px + var(--app-safe-right, 0px)));
+  }
 }
 
 .num {
@@ -405,9 +417,22 @@ body {
 
 /* Data Cards */
 .cards-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr;
   gap: 8px;
+}
+
+@media (min-width: 720px) {
+  .cards-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+@media (min-width: 1160px) {
+  .cards-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .data-card {
@@ -555,13 +580,13 @@ body {
 .modal-sheet {
   position: relative;
   width: 100%;
-  max-width: 780px;
-  max-height: 86vh;
+  max-width: 960px;
+  max-height: 90dvh;
   overflow-y: auto;
   background: #0e1523;
   border-top: 1px solid rgba(148, 163, 184, 0.25);
   border-radius: 20px 20px 0 0;
-  padding: 10px 14px 28px;
+  padding: 10px 16px calc(28px + var(--app-safe-bottom, 0px));
   z-index: 1;
 }
 

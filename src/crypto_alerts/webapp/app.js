@@ -1,12 +1,53 @@
 /* Telegram Mini App frontend for Alt & Meme Pulse */
 
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-if (tg) {
+
+function applySafeAreaInsets() {
+  if (!tg) return;
+  const sys = tg.safeAreaInset || {};
+  const cnt = tg.contentSafeAreaInset || {};
+  const root = document.documentElement.style;
+  const top = (sys.top || 0) + (cnt.top || 0);
+  const bottom = (sys.bottom || 0) + (cnt.bottom || 0);
+  const left = (sys.left || 0) + (cnt.left || 0);
+  const right = (sys.right || 0) + (cnt.right || 0);
+  if (top || bottom || left || right) {
+    root.setProperty("--app-safe-top", `${top}px`);
+    root.setProperty("--app-safe-bottom", `${bottom}px`);
+    root.setProperty("--app-safe-left", `${left}px`);
+    root.setProperty("--app-safe-right", `${right}px`);
+  }
+}
+
+function enterTelegramFullscreen() {
+  if (!tg) return;
   tg.ready();
   tg.expand();
   try {
+    tg.disableVerticalSwipes?.();
+  } catch (_) {}
+  try {
+    if (typeof tg.requestFullscreen === "function" && !tg.isFullscreen) {
+      tg.requestFullscreen();
+    }
+  } catch (_) {}
+  try {
     tg.setHeaderColor("#080c14");
     tg.setBackgroundColor("#080c14");
+  } catch (_) {}
+  applySafeAreaInsets();
+}
+
+if (tg) {
+  enterTelegramFullscreen();
+  try {
+    tg.onEvent("safeAreaChanged", applySafeAreaInsets);
+    tg.onEvent("contentSafeAreaChanged", applySafeAreaInsets);
+    tg.onEvent("fullscreenChanged", applySafeAreaInsets);
+    tg.onEvent("viewportChanged", () => {
+      if (!tg.isExpanded) tg.expand();
+      applySafeAreaInsets();
+    });
   } catch (_) {}
 }
 
@@ -653,6 +694,26 @@ document.getElementById("metric-view").addEventListener("click", (e) => {
 document.getElementById("refresh-btn").addEventListener("click", () => {
   haptic();
   refreshAll();
+});
+document.getElementById("fullscreen-btn").addEventListener("click", () => {
+  haptic();
+  if (tg && typeof tg.requestFullscreen === "function") {
+    try {
+      if (tg.isFullscreen && typeof tg.exitFullscreen === "function") {
+        tg.exitFullscreen();
+      } else {
+        tg.requestFullscreen();
+      }
+    } catch (_) {
+      tg.expand?.();
+    }
+    return;
+  }
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
 });
 document.getElementById("modal-close").addEventListener("click", closeCoinModal);
 document.getElementById("modal-backdrop").addEventListener("click", closeCoinModal);
